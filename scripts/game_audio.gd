@@ -225,7 +225,8 @@ func _on_node_added(n: Node) -> void:
 		return
 	var b := n as BaseButton
 	b.set_meta("ui_audio", true)
-	b.pressed.connect(_on_pressed)
+	if not b.has_meta("ui_audio_custom"):
+		b.pressed.connect(_on_pressed)
 	b.mouse_entered.connect(_on_hover.bind(b))
 	b.gui_input.connect(_on_button_input.bind(b))
 

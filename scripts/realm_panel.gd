@@ -152,16 +152,16 @@ static func build_market(map: Node, s: CampaignState, here: int) -> void:
 		l.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_child(l)
 		var room := tr.room(s)
-		map.add_button("Acheter %d" % SELL_STEP, RealmPanel.do_buy.bind(map, here, g, SELL_STEP), closed == "" and room > 0 and s.gold >= tr.buy_price(s, here, g), row)
-		map.add_button("Vendre %d" % SELL_STEP, RealmPanel.do_sell.bind(map, here, g, SELL_STEP), closed == "" and have > 0, row)
-		var all: Button = map.add_button("Tout", RealmPanel.do_sell.bind(map, here, g, have), closed == "" and have > 0, row)
+		map.add_button("Acheter %d" % SELL_STEP, RealmPanel.do_buy.bind(map, here, g, SELL_STEP), closed == "" and room > 0 and s.gold >= tr.buy_price(s, here, g), row, true)
+		map.add_button("Vendre %d" % SELL_STEP, RealmPanel.do_sell.bind(map, here, g, SELL_STEP), closed == "" and have > 0, row, true)
+		var all: Button = map.add_button("Tout", RealmPanel.do_sell.bind(map, here, g, have), closed == "" and have > 0, row, true)
 		all.tooltip_text = "Tout vendre"
 	var wrow := HBoxContainer.new()
 	map.box.add_child(wrow)
 	map.add_button("Acheter un chariot (%d écus, +%d de charge)" % [Trade.WAGON_PRICE, Trade.WAGON_LOAD], RealmPanel.do_wagon.bind(map, here, true),
-		closed == "" and tr.wagons < Trade.MAX_WAGONS and s.gold >= Trade.WAGON_PRICE, wrow)
+		closed == "" and tr.wagons < Trade.MAX_WAGONS and s.gold >= Trade.WAGON_PRICE, wrow, true)
 	@warning_ignore("integer_division")
-	map.add_button("Revendre un chariot (%d écus)" % (Trade.WAGON_PRICE / 2), RealmPanel.do_wagon.bind(map, here, false), tr.wagons > 0, wrow)
+	map.add_button("Revendre un chariot (%d écus)" % (Trade.WAGON_PRICE / 2), RealmPanel.do_wagon.bind(map, here, false), tr.wagons > 0, wrow, true)
 	map.add_label("Achetez là où l'on produit, revendez là où l'on manque. Une défaite fait perdre la moitié de la cargaison.", 11, HINT)
 
 
@@ -176,7 +176,7 @@ static func build_place_quests(map: Node, s: CampaignState, place: int) -> void:
 		var why := s.quests.turn_in_refusal(s, q)
 		map.add_label("À rendre : %s (%d écus)" % [q["title"], int(q["reward"])], 13, TITLE)
 		var label := "Remettre %s" % q["noble"] if str(q["kind"]) == "escort" else "Livrer %d %s" % [int(q["qty"]), Trade.UNITS[q["good"]]]
-		map.add_button(label, RealmPanel.do_turn_in.bind(map, int(q["id"])), why == "")
+		map.add_button(label, RealmPanel.do_turn_in.bind(map, int(q["id"])), why == "", null, true)
 		if why != "":
 			map.add_label(why, 11, WARN)
 	for q in offers:
@@ -184,7 +184,7 @@ static func build_place_quests(map: Node, s: CampaignState, place: int) -> void:
 		map.add_label(str(q["text"]), 12, Color(0.8, 0.77, 0.7))
 		map.add_label("Récompense : %d écus   ·   %s pour la mener   ·   offre valable jusqu'au jour %d" % [int(q["reward"]), CampaignState.plural(int(q["days"]), "jour", "jours"), int(q["expires"])], 12, GOLD)
 		var why := s.quests.accept_refusal(s, int(q["id"]))
-		map.add_button("Accepter la quête", RealmPanel.do_accept.bind(map, int(q["id"])), why == "")
+		map.add_button("Accepter la quête", RealmPanel.do_accept.bind(map, int(q["id"])), why == "", null, true)
 		if why != "" and s.quests.active.size() >= Quests.MAX_ACTIVE:
 			map.add_label(why, 11, WARN)
 
@@ -196,7 +196,7 @@ static func build_allegiance(map: Node, s: CampaignState, here: int) -> void:
 	map.add_label(d.status_text(s), 12, DIM)
 	if d.liege < 0:
 		var why := d.swear_refusal(s, f, here)
-		map.add_button("Prêter allégeance à %s (solde %d écus par mois)" % [CampaignState.faction_name(f), d.monthly_pay(s)], RealmPanel.do_swear.bind(map, f, here), why == "")
+		map.add_button("Prêter allégeance à %s (solde %d écus par mois)" % [CampaignState.faction_name(f), d.monthly_pay(s)], RealmPanel.do_swear.bind(map, f, here), why == "", null, true)
 		if why != "":
 			map.add_label(why, 11, HINT)
 		map.add_label("Vassale : solde mensuelle, levées dans les châteaux du suzerain, contrat réservé dans sa capitale ; mais ses ennemis deviennent les vôtres, et combattre ses troupes coûte cher.", 11, HINT)
@@ -205,7 +205,7 @@ static func build_allegiance(map: Node, s: CampaignState, here: int) -> void:
 			map.add_label("Rompre le serment : réputation %+d auprès de %s, renommée -%d. Sûr ?" % [Diplomacy.BREAK_REP, CampaignState.FACTIONS[f]["short"], Diplomacy.BREAK_FAME], 12, WARN)
 			var row := HBoxContainer.new()
 			map.box.add_child(row)
-			map.add_button("Oui, rompre", RealmPanel.do_break.bind(map, true), true, row)
+			map.add_button("Oui, rompre", RealmPanel.do_break.bind(map, true), true, row, true)
 			map.add_button("Non", RealmPanel.do_break.bind(map, false), true, row)
 		else:
 			map.add_button("Rompre le serment", RealmPanel.do_break.bind(map, false))
@@ -235,7 +235,7 @@ static func build_place(map: Node, i: int) -> bool:
 		"hold":
 			if bool(q.get("camp", false)):
 				map.add_label("Le camp est dressé : restez ici, les pillards viendront.", 12, DIM)
-			map.add_button("Dresser le camp et tenir (le temps reprend)", RealmPanel.do_camp.bind(map, int(q["id"])), not s.is_destroyed())
+			map.add_button("Dresser le camp et tenir (le temps reprend)", RealmPanel.do_camp.bind(map, int(q["id"])), not s.is_destroyed(), null, true)
 			map.add_label("Chaque jour passé ici compte ; s'éloigner remet le compte à zéro. Une bande de pillards attaque chaque jour.", 11, HINT)
 	map.add_button("Repartir (le temps reprend)", Callable(map, "close_town"))
 	return true
@@ -255,7 +255,7 @@ static func build_castle(map: Node, s: CampaignState, i: int) -> void:
 		map.add_section("Le château")
 		var price := fs.buy_price(s, i)
 		var why := fs.buy_refusal(s, i)
-		map.add_button("Acheter le château : %d écus" % price, RealmPanel.do_buy_castle.bind(map, i), why == "")
+		map.add_button("Acheter le château : %d écus" % price, RealmPanel.do_buy_castle.bind(map, i), why == "", null, true)
 		if why != "":
 			map.add_label(why, 11, HINT)
 		var ass := fs.assault_refusal(s, i)
@@ -286,14 +286,14 @@ static func build_fief(map: Node, s: CampaignState, i: int) -> void:
 		l.text = "%s   %d hommes   %s" % [CampaignState.type_name(str(r["type"])), int(r["men"]), CampaignState.rank_name(CampaignState.rank_of(r))]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
-		map.add_button("Reprendre", RealmPanel.do_withdraw.bind(map, i, k), s.company.size() < CampaignState.MAX_REGIMENTS, row)
+		map.add_button("Reprendre", RealmPanel.do_withdraw.bind(map, i, k), s.company.size() < CampaignState.MAX_REGIMENTS, row, true)
 	if s.company.size() > 1 and (e["garrison"] as Array).size() < Fiefs.MAX_GARRISON:
 		map.add_label("Laisser en garnison :", 12, DIM)
 		var row := HFlowContainer.new()
 		map.box.add_child(row)
 		for k in s.company.size():
 			var r: Dictionary = s.company[k]
-			map.add_button("%d. %s (%d)" % [k + 1, CampaignState.type_name(str(r["type"])), int(r["men"])], RealmPanel.do_station.bind(map, i, k), true, row)
+			map.add_button("%d. %s (%d)" % [k + 1, CampaignState.type_name(str(r["type"])), int(r["men"])], RealmPanel.do_station.bind(map, i, k), true, row, true)
 	build_levy(map, s, i)
 
 
@@ -309,7 +309,7 @@ static func build_levy(map: Node, s: CampaignState, i: int) -> void:
 		var men: int = UnitTypes.STATS[t]["count"]
 		var cost := s.fiefs.levy_cost(s, i, t, men)
 		map.add_button("%s : %d hommes, %d écus" % [CampaignState.type_name(t), men, cost], RealmPanel.do_levy.bind(map, i, t),
-			s.gold >= cost and s.company.size() < CampaignState.MAX_REGIMENTS)
+			s.gold >= cost and s.company.size() < CampaignState.MAX_REGIMENTS, null, true)
 
 
 # ---------------------------------------------------------------- Onglets
@@ -345,7 +345,7 @@ static func build_quests(map: Node) -> void:
 		map.add_label("%s : %s" % [Quests.KIND_NAMES[q["kind"]], q["title"]], 14, TITLE)
 		map.add_label(qs.status_line(s, q), 12, WARN if late else DIM)
 		map.add_label("Récompense : %d écus (donnée par %s)" % [int(q["reward"]), Quests.place_name(int(q["giver"]))], 12, GOLD)
-		map.add_button("Abandonner (réputation %+d)" % Quests.REP_FAIL, RealmPanel.do_abandon.bind(map, int(q["id"])))
+		map.add_button("Abandonner (réputation %+d)" % Quests.REP_FAIL, RealmPanel.do_abandon.bind(map, int(q["id"])), true, null, true)
 	map.add_section("Proposées")
 	if qs.offers.is_empty():
 		map.add_label("Aucune offre pour l'instant.", 12, DIM)

@@ -30,11 +30,20 @@ func _ready() -> void:
 	panel.add_child(box)
 	get_viewport().size_changed.connect(place_panel)
 	var keys := get_node_or_null("/root/DisplayKeys")
-	if keys != null:
-		keys.fullscreen_toggled.connect(func(_on: bool) -> void:
-			if visible and page == "options":
-				refresh())
+	if keys != null and not keys.fullscreen_toggled.is_connected(_on_fullscreen_toggled):
+		keys.fullscreen_toggled.connect(_on_fullscreen_toggled)
 	refresh()
+
+
+func _exit_tree() -> void:
+	var keys := get_node_or_null("/root/DisplayKeys")
+	if keys != null and keys.fullscreen_toggled.is_connected(_on_fullscreen_toggled):
+		keys.fullscreen_toggled.disconnect(_on_fullscreen_toggled)
+
+
+func _on_fullscreen_toggled(_on: bool) -> void:
+	if visible and page == "options":
+		refresh()
 
 
 ## Centré dans la vue, réduit s'il ne tient pas (petite fenêtre, grande taille d'interface).

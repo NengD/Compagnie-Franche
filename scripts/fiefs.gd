@@ -244,6 +244,7 @@ func station(c: CampaignState, i: int, index: int) -> String:
 	if g.size() >= MAX_GARRISON:
 		return "La garnison compte déjà %d régiments." % MAX_GARRISON
 	var r: Dictionary = c.company[index]
+	r.erase("officer")
 	c.company.remove_at(index)
 	g.append(r)
 	c.add_log("Jour %d : les %s restent en garnison à %s." % [c.day, CampaignState.type_name(str(r["type"])).to_lower(), place_name(i)])
@@ -457,9 +458,8 @@ static func from_dict(v: Variant, seed_value: int) -> Fiefs:
 			continue
 		var g: Array = []
 		for r in e.get("garrison", []):
-			if r is Dictionary and UnitTypes.STATS.has(str(r.get("type", ""))) and int(r.get("men", 0)) > 0:
-				var entry := {"type": str(r["type"]), "men": int(r["men"]), "xp": float(r.get("xp", 0.0))}
-				Traits.read_entry(entry, r)
+			var entry := CampaignState.regiment_from_dict(r)
+			if not entry.is_empty():
 				g.append(entry)
 		var s: Dictionary = {}
 		var sv: Variant = e.get("siege", {})

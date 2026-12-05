@@ -767,6 +767,8 @@ static func fight(c: CampaignState, ow: Overworld, a: Party, b: Party) -> Party:
 			win.state = "flee" # Reprend la route vers son but après la halte
 	if a is WorldArmy:
 		(a as WorldArmy).sync_troops()
+	if b is WorldArmy:
+		(b as WorldArmy).sync_troops()
 	var important := not c.escort_for(a.id).is_empty() or not c.escort_for(b.id).is_empty() \
 		or (lose.is_dead() and (lose.kind in ["caravan", "patrol"] or lose.name != ""))
 	ow.report(c, text, win.pos, important)

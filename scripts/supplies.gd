@@ -194,39 +194,51 @@ static func starve(state: CampaignState) -> void:
 		state.add_log("Jour %d : la faim ronge la compagnie, %s !" % [state.day, CampaignState.plural(lost, "homme déserte", "hommes désertent")])
 
 
-## Les blessés guérissent selon le repos de la journée et rejoignent un régiment de leur type.
+## Les blessés guérissent selon le repos de la journée et rejoignent un régiment de leur type
+## (ou en forment un nouveau s'il reste de la place ; les guéris sans place rentrent chez eux).
 static func heal(state: CampaignState) -> void:
 	var s := state.supplies
 	if s.wounded.is_empty() or s.rest_hours <= 0.0:
 		return
 	var frac := clampf(s.rest_hours / 24.0, 0.0, 1.0)
 	var back := 0
+	var released := 0
 	for t in s.wounded.keys():
 		var n := int(s.wounded[t])
 		var k := mini(n, maxi(1, roundi(n * HEAL_TOWN * frac * Companions.heal_factor(state))))
 		var placed := place_men(state, str(t), k)
 		back += placed
-		if n - placed > 0:
-			s.wounded[t] = n - placed
+		released += k - placed
+		if n - k > 0:
+			s.wounded[t] = n - k
 		else:
 			s.wounded.erase(t)
 	if back > 0:
 		state.add_log("Jour %d : %s les rangs." % [state.day, CampaignState.plural(back, "blessé guéri rejoint", "blessés guéris rejoignent")])
+	if released > 0:
+		state.add_log("Jour %d : %s, faute de place dans les rangs." % [state.day, CampaignState.plural(released, "blessé guéri rentre chez lui", "blessés guéris rentrent chez eux")])
 
 
-## Place n hommes d'un type dans les régiments de ce type qui ont de la place. Renvoie le nombre placé.
+## Place n hommes d'un type dans les régiments de ce type qui ont de la place, ou crée un régiment.
 static func place_men(state: CampaignState, type: String, n: int) -> int:
+	if Challenges.forbids_type(state.challenges, type):
+		return 0
 	var placed := 0
+	var full := int(UnitTypes.STATS[type]["count"])
 	for r in state.company:
 		if placed >= n:
 			break
 		if str(r["type"]) != type:
 			continue
-		var room := int(UnitTypes.STATS[type]["count"]) - int(r["men"])
+		var room := full - int(r["men"])
 		var k := mini(room, n - placed)
 		if k > 0:
 			CampaignState.add_men(r, k, float(r.get("xp", 0.0))) # Ils reviennent avec leur expérience
 			placed += k
+	while placed < n and state.company.size() < CampaignState.MAX_REGIMENTS:
+		var k := mini(full, n - placed)
+		state.company.append({"type": type, "men": k, "xp": 0.0})
+		placed += k
 	return placed
 
 

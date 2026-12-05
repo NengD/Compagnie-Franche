@@ -55,6 +55,8 @@ static func hud_font() -> Font:
 
 
 func _process(delta: float) -> void:
+	if battle == null or battle.menu_open():
+		return
 	var vs := get_viewport_rect().size
 	if battle.raining:
 		if drops.is_empty():

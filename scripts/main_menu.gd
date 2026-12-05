@@ -47,9 +47,22 @@ func _ready() -> void:
 	add_version_label()
 	get_viewport().size_changed.connect(_on_view_resized)
 	var keys := get_node_or_null("/root/DisplayKeys")
-	if keys != null:
+	if keys != null and not keys.fullscreen_toggled.is_connected(_on_fullscreen_toggled):
 		keys.fullscreen_toggled.connect(_on_fullscreen_toggled)
 	refresh()
+
+
+func _exit_tree() -> void:
+	set_display_keys_suspended(false)
+	var keys := get_node_or_null("/root/DisplayKeys")
+	if keys != null and keys.fullscreen_toggled.is_connected(_on_fullscreen_toggled):
+		keys.fullscreen_toggled.disconnect(_on_fullscreen_toggled)
+
+
+func set_display_keys_suspended(on: bool) -> void:
+	var keys := get_node_or_null("/root/DisplayKeys")
+	if keys != null:
+		keys.suspended = on
 
 
 ## Fenêtre redimensionnée (ou taille de l'interface changée) : fond et panneau recalculés.
@@ -116,8 +129,9 @@ func refresh() -> void:
 			build_main()
 	# Le panneau se recentre sur son nouveau contenu
 	panel.reset_size()
-	await get_tree().process_frame
-	place_panel()
+	if is_inside_tree():
+		await get_tree().process_frame
+		place_panel()
 
 
 ## Page principale sous le titre, autres pages centrées ; réduites si la vue est trop petite.
@@ -631,6 +645,7 @@ func set_difficulty(i: int) -> void:
 
 func start_rebind(id: String) -> void:
 	waiting_action = id
+	set_display_keys_suspended(true)
 	notice = ""
 	refresh()
 
@@ -639,6 +654,7 @@ func reset_keys() -> void:
 	GameOptions.reset_keys()
 	GameOptions.save_options()
 	waiting_action = ""
+	set_display_keys_suspended(false)
 	notice = "Touches remises par défaut."
 	refresh()
 
@@ -663,6 +679,7 @@ func _input(event: InputEvent) -> void:
 func capture_key(k: InputEventKey) -> void:
 	var id := waiting_action
 	waiting_action = ""
+	set_display_keys_suspended(false)
 	if k.keycode == KEY_ESCAPE:
 		notice = "Changement annulé."
 	else:
@@ -808,6 +825,7 @@ func open_options() -> void:
 	page = "options"
 	notice = ""
 	waiting_action = ""
+	set_display_keys_suspended(false)
 	refresh()
 
 
@@ -827,6 +845,7 @@ func back_to_main() -> void:
 	page = "main"
 	notice = ""
 	waiting_action = ""
+	set_display_keys_suspended(false)
 	refresh()
 
 

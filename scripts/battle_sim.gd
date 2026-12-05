@@ -80,10 +80,13 @@ func clear() -> void:
 			s.regiment = null
 			s.foe = null
 		r.soldiers.clear()
+		r.orders.clear()
 		r.target = null
 		r.fire_target = null
 	regiments.clear()
 	soldiers.clear()
+	corpses.clear()
+	arrows.clear()
 	grid.clear()
 
 
@@ -168,7 +171,7 @@ func deploy_top() -> float:
 	if terrain.kind == "siege":
 		return minf(DEPLOY_Y, Terrain.WALL_Y + 40.0)
 	if siege != null:
-		return siege.deploy_top(DEPLOY_Y)
+		return siege.deploy_top(DEPLOY_Y - deploy_bonus)
 	return DEPLOY_Y - deploy_bonus
 
 
@@ -827,7 +830,7 @@ func start_rout(r: Regiment) -> void:
 	r.selected = false
 	r.morale = 0.0
 	if r.team == PLAYER:
-		message("Vos %s fuient le champ de bataille !" % r.display_name().to_lower())
+		message("%s fuient le champ de bataille !" % team_label(r))
 	else:
 		message("Des %s ennemis prennent la fuite !" % r.display_name().to_lower())
 	cries_played.emit(r.center, 4)
@@ -974,8 +977,8 @@ func separate(s: Soldier) -> void:
 		var d := v.length()
 		if d < min_d:
 			if d < 0.01:
-				v = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1))
-				d = v.length()
+				v = Vector2.from_angle(rng.randf() * TAU)
+				d = 1.0
 			s.pos += v / d * (min_d - d) * 0.5
 	s.pos = terrain.push_out(s.pos.clamp(Vector2(-120, -120), WORLD_SIZE + Vector2(120, 120)), rad)
 
@@ -1066,13 +1069,14 @@ func strike(a: Soldier, b: Soldier) -> void:
 	damage(b, dmg, a)
 
 
-func damage(s: Soldier, amount: float, source: Soldier) -> void:
+func damage(s: Soldier, amount: float, source: Soldier, silent := false) -> void:
 	if not s.alive:
 		return
 	s.hp -= amount
-	s.flash = 0.12
-	if not is_secret(s.regiment) and (source == null or not is_secret(source.regiment)):
-		hit.emit(s.pos, s.pos if source == null else source.pos)
+	if not silent:
+		s.flash = 0.12
+		if not is_secret(s.regiment) and (source == null or not is_secret(source.regiment)):
+			hit.emit(s.pos, s.pos if source == null else source.pos)
 	s.regiment.revealed = maxf(s.regiment.revealed, 3.0)
 	if source != null:
 		source.regiment.revealed = maxf(source.regiment.revealed, 3.0)

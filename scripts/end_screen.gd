@@ -53,6 +53,8 @@ func place_panel() -> void:
 		return
 	# Sous le titre si la place le permet, sinon centré et réduit
 	var vs := get_viewport_rect().size
+	if vs.x <= 0.0 or vs.y <= 0.0:
+		return
 	var h := panel.get_combined_minimum_size().y
 	UiTheme.fit_panel(panel, vs, maxf(0.3, ((vs.y - h) * 0.5 + 40.0) / vs.y))
 
@@ -177,9 +179,11 @@ func to_menu() -> void:
 
 
 func new_campaign() -> void:
-	var level := CampaignState.current.difficulty if CampaignState.current != null else Difficulty.NORMAL
-	var lenient := CampaignState.current.lenient if CampaignState.current != null else false
-	var defis: Array = CampaignState.current.challenges if CampaignState.current != null else []
+	var src := state if state != null else CampaignState.current
+	var level := src.difficulty if src != null else Difficulty.NORMAL
+	var lenient := src.lenient if src != null else false
+	var defis: Array = src.challenges if src != null else []
+	CampaignState.delete_save()
 	CampaignState.current = CampaignState.new_game(0, level, lenient, true, defis) # Mêmes réglages qu'avant
 	CampaignState.current.save()
 	go(CAMPAIGN_SCENE)

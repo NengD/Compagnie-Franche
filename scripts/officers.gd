@@ -55,6 +55,10 @@ static func sanitize(state: CampaignState) -> void:
 			entry.erase("officer")
 		else:
 			seen[k] = true
+	if state.fiefs != null:
+		for e in state.fiefs.held:
+			for entry in e.get("garrison", []):
+				entry.erase("officer")
 
 
 ## Indice du régiment mené par ce compagnon (-1 s'il n'en mène aucun).
@@ -140,7 +144,11 @@ static func enter_battle(battle: Battle) -> void:
 static func apply_bonus(r: Regiment, m: Dictionary) -> void:
 	r.officer = m
 	r.officer_fate = ""
-	r.officer_seen = r.alive_n
+	var dead0 := 0
+	for s in r.soldiers:
+		if not s.alive and not s.fled:
+			dead0 += 1
+	r.officer_seen = dead0
 	var k := 1.0 + bonus_value(m)
 	var stat := str(BONUS[str(m["kind"])]["stat"])
 	if stat == "morale":
@@ -170,15 +178,17 @@ static func step(sim: BattleSim) -> void:
 	for r in sim.regiments:
 		if r.officer.is_empty() or r.officer_fate != "":
 			continue
-		var lost := r.officer_seen - r.alive_n
-		if lost <= 0:
-			continue
-		r.officer_seen = r.alive_n
+		var dead := 0
 		var fled := false
 		for s in r.soldiers:
 			if s.fled:
 				fled = true
-				break
+			elif not s.alive:
+				dead += 1
+		var lost := dead - r.officer_seen
+		if lost <= 0:
+			continue
+		r.officer_seen = dead
 		var p := 1.0 - pow(1.0 - FALL_RATE / float(maxi(int(r.stats["count"]), 1)), lost)
 		if (r.alive_n <= 0 and not fled) or sim.rng.randf() < p:
 			fall(sim, r)

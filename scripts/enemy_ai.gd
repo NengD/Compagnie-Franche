@@ -1015,7 +1015,7 @@ func think_siege(b: BattleSim, r: Regiment, theirs: Array[Regiment]) -> bool:
 func siege_attack(b: BattleSim, sg: Siege, r: Regiment, theirs: Array[Regiment]) -> bool:
 	var t := sg.town
 	var inward := Vector2(0, -t.out_dir)
-	if r.stats["ranged"]:
+	if r.stats["ranged"] and sg.role(r) == "":
 		return siege_cover(b, sg, r, theirs)
 	match sg.role(r):
 		"ram":
@@ -1074,15 +1074,14 @@ func siege_cover(b: BattleSim, sg: Siege, r: Regiment, theirs: Array[Regiment]) 
 	var t := sg.town
 	if t.gate_open or sg.ram_bearer == null or sg.ram_bearer.center.distance_to(t.ram_spot()) > 250.0:
 		return false
-	var range_px: float = r.stats["range"] * b.terrain.range_factor(r.center)
 	var best: Regiment = null
 	var bd := Siege.GUARD_REACH + 80.0
 	for o in theirs:
 		var d := o.center.distance_to(sg.gate_top())
-		if d < bd and not o.hidden:
+		if d < bd and not b.unseen(o):
 			bd = d
 			best = o
-	if best != null and r.center.distance_to(best.center) < range_px * 1.6:
+	if best != null and r.center.distance_to(best.center) < b.shot_range(r, best.center) * 1.6:
 		r.target = best # think_archer garde cette cible (et recule toujours devant la mêlée)
 	return false
 
@@ -1095,14 +1094,13 @@ func siege_defend(b: BattleSim, sg: Siege, r: Regiment, theirs: Array[Regiment])
 	var outward := Vector2(0, t.out_dir)
 	r.hold_position = true # Ne sort pas des murs pour poursuivre
 	if r.stats["ranged"] and not r.stats["mounted"]:
-		var range_px: float = r.stats["range"] * b.terrain.range_factor(r.center)
-		if r.target != null and not r.target.is_dead() and not r.target.hidden and r.center.distance_to(r.target.center) <= range_px:
+		if r.target != null and not r.target.is_dead() and not b.unseen(r.target) and r.center.distance_to(r.target.center) <= b.shot_range(r, r.target.center):
 			return true
 		r.target = null
-		var bd := range_px
+		var bd := INF
 		for o in theirs:
 			var d := r.center.distance_to(o.center)
-			if d < bd:
+			if d <= b.shot_range(r, o.center) and d < bd:
 				bd = d
 				r.target = o
 		if r.target == null and r.center.distance_to(post) > 20.0:
@@ -1249,7 +1247,9 @@ func flee(b: BattleSim, r: Regiment, theirs: Array[Regiment]) -> void:
 	var edge_y := -200.0 if team == 1 else BattleSim.WORLD_SIZE.y + 200.0
 	var wp := go_to(b, r.center, Vector2(r.center.x, edge_y))
 	r.dest = r.center + (wp - r.center).limit_length(240.0)
-	r.facing = (r.dest - r.center).normalized()
+	var df := r.dest - r.center
+	if df.length_squared() > 0.01:
+		r.facing = df.normalized()
 
 
 # ---------------------------------------------------------------- Outils

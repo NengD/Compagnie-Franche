@@ -222,6 +222,9 @@ static func build_page(box: VBoxContainer) -> void:
 	box.add_child(scroll)
 
 
+static var _pending_layers: Array[CanvasLayer] = []
+
+
 ## Notification discrète en haut à droite, sous la barre du haut et l'onglet d'aide de la bataille :
 ## médaillon, « Succès obtenu » et nom. Posée sur la racine (survit aux changements de scène :
 ## bataille → carte de campagne) ; plusieurs succès s'empilent.
@@ -229,6 +232,12 @@ static func notify(ids: Array[String]) -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null or tree.root == null:
 		return
+	_pending_layers = _pending_layers.filter(func(l: CanvasLayer) -> bool: return is_instance_valid(l) and not l.is_inside_tree() and not l.is_queued_for_deletion())
+	var existing := _pending_layers.size()
+	for c in tree.root.get_children():
+		if c.name.begins_with("Succes_") and not c.is_queued_for_deletion():
+			existing += 1
+	var shown := 0
 	for i in ids.size():
 		var a := find(ids[i])
 		if a.is_empty():
@@ -258,17 +267,19 @@ static func notify(ids: Array[String]) -> void:
 		var vs := tree.root.get_visible_rect().size
 		var w := 260.0
 		panel.custom_minimum_size.x = w
-		var y := 68.0 + i * 58.0 # Sous la barre du haut (32 px) et l'onglet « F1 : aide »
+		var y := 68.0 + (existing + shown) * 58.0 # Sous la barre du haut (32 px) et l'onglet « F1 : aide »
 		panel.position = Vector2(vs.x - w - 10.0 + 40.0, y)
 		panel.modulate.a = 0.0
+		_pending_layers.append(layer)
 		tree.root.add_child.call_deferred(layer)
 		var tw := panel.create_tween()
-		tw.tween_interval(0.5 * i + 0.01)
+		tw.tween_interval(0.5 * shown + 0.01)
 		tw.tween_property(panel, "modulate:a", 1.0, 0.3)
 		tw.parallel().tween_property(panel, "position:x", vs.x - w - 10.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_interval(4.0)
 		tw.tween_property(panel, "modulate:a", 0.0, 0.6)
 		tw.tween_callback(layer.queue_free)
+		shown += 1
 
 
 # ---------------------------------------------------------------- Page « Succès » (grille)

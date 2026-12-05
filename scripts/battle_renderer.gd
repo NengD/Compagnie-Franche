@@ -910,7 +910,7 @@ func draw_banner_shape(r: Regiment, base: Vector2) -> void:
 	else:
 		var fc := flag_color(r)
 		draw_rect(flag, fc)
-		if enemy_faction >= 0:
+		if r.team == ENEMY and enemy_faction >= 0:
 			draw_rect(Rect2(base.x, base.y - 8, 7, 1), fc.darkened(0.45)) # Fasce sombre de la faction
 	if r.routing:
 		draw_rect(flag, Color(0, 0, 0, 0.5))

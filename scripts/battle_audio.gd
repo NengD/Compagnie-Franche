@@ -175,12 +175,14 @@ func loaded_count() -> int:
 
 
 func _process(delta: float) -> void:
-	clock += delta
-	while not cries.is_empty() and float(cries[0][0]) <= clock:
-		var c: Array = cries.pop_front()
-		_cry(c[1])
+	var frozen: bool = battle != null and ((battle.has_method("menu_open") and battle.call("menu_open") == true) or battle.get("paused") == true)
+	if not frozen:
+		clock += delta
+		while not cries.is_empty() and float(cries[0][0]) <= clock:
+			var c: Array = cries.pop_front()
+			_cry(c[1])
 	if gallop != null:
-		var target := -80.0 if (gallop_level <= 0.01 or not enabled) else lerpf(-26.0, -8.0, gallop_level)
+		var target := -80.0 if (frozen or gallop_level <= 0.01 or not enabled) else lerpf(-26.0, -8.0, gallop_level)
 		gallop.volume_db = move_toward(gallop.volume_db, target, delta * 60.0)
 		if gallop.volume_db > -70.0 and not gallop.playing:
 			gallop.play()
@@ -188,7 +190,7 @@ func _process(delta: float) -> void:
 			gallop.stop()
 	_watch_battle()
 	_update_ambience(delta)
-	if horn != null and horn.playing:
+	if not frozen and horn != null and horn.playing:
 		horn_left -= delta
 		if horn_left <= 0.0:
 			horn.volume_db -= delta * 30.0 # Fondu de fin du cor

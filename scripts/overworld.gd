@@ -105,9 +105,7 @@ func remove(c: CampaignState, p: Party) -> void:
 	else:
 		parties.erase(p)
 		if not c.escort_for(p.id).is_empty(): # Caravane escortée disparue : escorte manquée
-			var msg := c.finish_escort(p.id, false)
-			if msg != "":
-				c.add_log("Jour %d : %s" % [c.day, msg])
+			c.finish_escort(p.id, false)
 	cooldown.erase(str(p.id))
 	truce.erase(str(p.id))
 
@@ -633,9 +631,7 @@ func arrived(c: CampaignState, p: Party) -> void:
 		return
 	var goal := int(e.get("goal", -1))
 	if goal < 0 or p.pos.distance_to(MapData.place_pos(goal)) <= MapData.PLACE_RADIUS:
-		var msg := c.finish_escort(p.id, true)
-		if msg != "":
-			c.add_log("Jour %d : %s" % [c.day, CampaignState.cap_first(msg)])
+		c.finish_escort(p.id, true)
 
 
 func default_resolve(c: CampaignState, other: Party, option_id: String) -> Dictionary:

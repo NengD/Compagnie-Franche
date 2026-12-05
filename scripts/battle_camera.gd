@@ -85,11 +85,11 @@ func screen_scale() -> float:
 
 
 ## Une image : défilement au clavier, bornes, puis secousse.
-func update_view(delta: float) -> void:
+func update_view(delta: float, allow_input := true) -> void:
 	if not is_equal_approx(window_scale(), last_scale):
 		apply_zoom() # Fenêtre redimensionnée, plein écran ou taille de l'interface changée
 	var v := Vector2.ZERO
-	if not Input.is_key_pressed(KEY_CTRL):
+	if allow_input and not Input.is_key_pressed(KEY_CTRL):
 		if GameOptions.camera_pressed("cam_up") or Input.is_key_pressed(KEY_UP):
 			v.y -= 1
 		if GameOptions.camera_pressed("cam_down") or Input.is_key_pressed(KEY_DOWN):

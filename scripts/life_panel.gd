@@ -25,6 +25,7 @@ static func build_bar(map: Node, row: HBoxContainer) -> void:
 		b.tooltip_text = v[2]
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
+		b.set_meta("ui_audio_custom", true)
 		b.pressed.connect(LifePanel.press.bind(map, str(v[0])))
 		row.add_child(b)
 		buttons[v[0]] = b
@@ -47,7 +48,7 @@ static func press(map: Node, what: String) -> void:
 static func key(map: Node, event: InputEventKey) -> bool:
 	if not event.pressed or event.echo:
 		return false
-	match event.physical_keycode:
+	match GameOptions.event_keycode(event):
 		KEY_F:
 			press(map, "forced")
 			return true
@@ -103,10 +104,10 @@ static func build_supplies(map: Node, state: CampaignState) -> void:
 		var row := HBoxContainer.new()
 		for d in BUY_DAYS:
 			var cost := Supplies.buy_cost(state, d)
-			var b: Button = map.add_button("+%d jours : %d écus" % [d, cost], LifePanel.buy.bind(map, float(d)), Supplies.rations_for(state, d) >= 1.0 and state.gold >= cost, row)
+			var b: Button = map.add_button("+%d jours : %d écus" % [d, cost], LifePanel.buy.bind(map, float(d)), Supplies.rations_for(state, d) >= 1.0 and state.gold >= cost, row, true)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var full := Supplies.buy_cost(state, Supplies.FOOD_MAX_DAYS)
-		var bf: Button = map.add_button("Remplir les chariots : %d écus" % full, LifePanel.buy.bind(map, 0.0), not Supplies.is_full(state) and state.gold >= full, row)
+		var bf: Button = map.add_button("Remplir les chariots : %d écus" % full, LifePanel.buy.bind(map, 0.0), not Supplies.is_full(state) and state.gold >= full, row, true)
 		bf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		map.box.add_child(row)
 		map.add_label("Une ration nourrit un homme un jour (%.2f écus ici). Les chariots portent %d jours. Dans les murs, la compagnie se repose." % [Supplies.ration_price(state), int(Supplies.FOOD_MAX_DAYS)], 11, HINT)
@@ -128,18 +129,18 @@ static func build_prisoners(map: Node, state: CampaignState) -> void:
 		var row := HBoxContainer.new()
 		if town >= 0:
 			var pay := Prisoners.ransom_value(state, g, town)
-			var b: Button = map.add_button("Rançon : %d écus" % pay, LifePanel.act.bind(map, "ransom", i), closed == "", row)
+			var b: Button = map.add_button("Rançon : %d écus" % pay, LifePanel.act.bind(map, "ransom", i), closed == "", row, true)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var n := mini(Prisoners.willing(state, g), Prisoners.room_for(state, str(g["type"])))
-		var be: Button = map.add_button("Enrôler %d" % n, LifePanel.act.bind(map, "enlist", i), n > 0, row)
+		var be: Button = map.add_button("Enrôler %d" % n, LifePanel.act.bind(map, "enlist", i), n > 0, row, true)
 		be.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		be.tooltip_text = "Les volontaires complètent les régiments de leur type ou en forment un nouveau, le moral bas au début."
 		var f := int(g["faction"])
-		var br: Button = map.add_button("Relâcher" + (" (%s %+d)" % [CampaignState.FACTIONS[f]["short"], Prisoners.release_reputation(g)] if f >= 0 else ""), LifePanel.act.bind(map, "release", i), true, row)
+		var br: Button = map.add_button("Relâcher" + (" (%s %+d)" % [CampaignState.FACTIONS[f]["short"], Prisoners.release_reputation(g)] if f >= 0 else ""), LifePanel.act.bind(map, "release", i), true, row, true)
 		br.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		map.box.add_child(row)
 	if town >= 0 and p.list.size() > 1:
-		map.add_button("Tout rançonner", LifePanel.act.bind(map, "ransom_all", -1), closed == "")
+		map.add_button("Tout rançonner", LifePanel.act.bind(map, "ransom_all", -1), closed == "", null, true)
 	elif town < 0:
 		map.add_label("Les rançons se négocient en ville.", 11, HINT)
 
@@ -172,14 +173,14 @@ static func build_companions(map: Node, state: CampaignState) -> void:
 		if int(m["points"]) > 0:
 			map.add_label("%s à dépenser :" % CampaignState.plural(int(m["points"]), "point de compétence", "points de compétence"), 12, GOLD)
 			for sk in info["skills"]:
-				map.add_button("%s : %s" % [info["skills"][sk]["name"], info["skills"][sk]["text"]], LifePanel.learn.bind(map, kind, str(sk)), int(m["skills"][sk]) < Companions.SKILL_MAX)
+				map.add_button("%s : %s" % [info["skills"][sk]["name"], info["skills"][sk]["text"]], LifePanel.learn.bind(map, kind, str(sk)), int(m["skills"][sk]) < Companions.SKILL_MAX, null, true)
 	if here >= 0:
 		var closed := state.closed_message(here)
 		for kind in offers:
 			var info: Dictionary = Companions.KINDS[kind]
 			var cost := Companions.hire_cost(state, kind)
 			var from: int = map.box.get_child_count()
-			var b: Button = map.add_button("Engager %s, %s (%s) : %d écus, solde %.1f / jour" % [Companions.offer_name(state, kind), str(info["name"]).to_lower(), info["role"], cost, float(info["wage"]) * Difficulty.value(state.difficulty, "wage")], LifePanel.hire.bind(map, kind), state.gold >= cost and closed == "")
+			var b: Button = map.add_button("Engager %s, %s (%s) : %d écus, solde %.1f / jour" % [Companions.offer_name(state, kind), str(info["name"]).to_lower(), info["role"], cost, float(info["wage"]) * Difficulty.value(state.difficulty, "wage")], LifePanel.hire.bind(map, kind), state.gold >= cost and closed == "", null, true)
 			var names: Array[String] = []
 			for sk in info["skills"]:
 				names.append("%s (%s)" % [info["skills"][sk]["name"], info["skills"][sk]["text"]])

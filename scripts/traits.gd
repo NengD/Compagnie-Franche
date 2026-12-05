@@ -106,3 +106,6 @@ static func apply_to(r: Regiment, entry: Dictionary) -> void:
 		for key in m:
 			if r.stats.has(key):
 				r.stats[key] = float(r.stats[key]) * float(m[key])
+	for s in r.soldiers:
+		s.max_hp = float(r.stats["hp"])
+		s.hp = s.max_hp

@@ -89,6 +89,7 @@ func _ready() -> void:
 		campaign = CampaignState.current
 	if campaign == null and not is_tutorial and skirmish.is_empty():
 		skirmish = SkirmishSetup.pending
+		SkirmishSetup.pending = {}
 	if seed_override != 0:
 		sim.rng.seed = seed_override
 	elif campaign != null:
@@ -131,6 +132,8 @@ func _ready() -> void:
 	if campaign != null:
 		# La météo du jour et du lieu s'impose à la bataille (WorldSim.battle_weather, battle_weather.gd)
 		BattleWeather.apply(sim, campaign.world.battle_weather(campaign.day, sim.terrain.kind, int(campaign.pending.get("town", -1))))
+		season = campaign.world.season(campaign.day)
+		hour = campaign.overworld.hour
 	elif not skirmish.is_empty():
 		BattleWeather.apply(sim, {"rain": bool(skirmish.get("raining", false)), "fog": bool(skirmish.get("fog", false)), "wind": float(skirmish.get("wind", 0.0))})
 		season = clampi(int(skirmish.get("season", -1)), -1, WorldSim.SEASONS.size() - 1)
@@ -182,6 +185,13 @@ func _exit_tree() -> void:
 		sim.commander.guard = null
 	sim.clear()
 	orders.groups.clear()
+	orders.roster_list.clear()
+	if renderer != null:
+		renderer.looks.clear()
+		if renderer.field != null:
+			renderer.field.routed.clear()
+			renderer.field.fallen.clear()
+			renderer.field.last_corpse = []
 
 
 ## Monde (simulation) puis sol dessiné : l'ordre des tirages de rng compte.
@@ -278,7 +288,7 @@ func _process(delta: float) -> void:
 		renderer.queue_redraw()
 		hud.queue_redraw()
 		return
-	camera.update_view(delta)
+	camera.update_view(delta, report_panel == null or not report_panel.visible)
 	if not paused:
 		# Vitesse x1,5 / x2 (options, touche V) et ralenti de fin : plusieurs pas d'au plus SIM_STEP
 		var tf := time_factor(delta)
@@ -470,6 +480,8 @@ func continue_after_battle() -> void:
 	if campaign != null:
 		get_tree().change_scene_to_file("res://scenes/campaign.tscn")
 	else:
+		if not skirmish.is_empty():
+			SkirmishSetup.pending = skirmish
 		get_tree().reload_current_scene()
 
 

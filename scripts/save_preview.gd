@@ -70,7 +70,22 @@ static func read_header(path: String) -> Dictionary:
 	var d: Dictionary = json.data
 	if int(d.get("version", 0)) != VERSION or not d.has("day"):
 		return {}
-	return d
+	return {
+		"version": VERSION,
+		"day": maxi(0, int(d.get("day", 0))),
+		"gold": int(d.get("gold", 0)),
+		"men": maxi(0, int(d.get("men", 0))),
+		"fame": maxi(0, int(d.get("fame", 0))),
+		"difficulty": Difficulty.sanitize(str(d.get("difficulty", Difficulty.NORMAL))),
+		"lenient": bool(d.get("lenient", false)),
+		"saved_at": maxf(0.0, float(d.get("saved_at", 0.0))),
+		"challenges": d.get("challenges", []) if d.get("challenges", []) is Array else [],
+		"status": str(d.get("status", "")),
+		"over": bool(d.get("over", false)),
+		"summary": str(d.get("summary", "")),
+		"pos": d.get("pos", []) if d.get("pos", []) is Array else [],
+		"owners": d.get("owners", []) if d.get("owners", []) is Array else [],
+	}
 
 
 ## Date réelle de la sauvegarde, en clair (« 18/11/2026 à 14 h 05 »).

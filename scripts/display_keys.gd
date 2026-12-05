@@ -9,6 +9,8 @@ signal fullscreen_toggled(on: bool)
 
 const MIN_WINDOW := Vector2i(800, 450)
 
+var suspended := false ## Suspendu pendant l'attente d'une touche (rebind dans les Options)
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # Marche aussi quand l'arbre est en pause
@@ -19,6 +21,8 @@ func _ready() -> void:
 ## _input passe avant l'interface : Alt+Entrée n'active donc pas le bouton qui a le focus,
 ## et ne déclenche pas la fin de bataille (Entrée).
 func _input(event: InputEvent) -> void:
+	if suspended:
+		return
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return

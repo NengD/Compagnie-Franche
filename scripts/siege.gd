@@ -118,10 +118,14 @@ func deploy(b: BattleSim) -> void:
 	var foot: Array[Regiment] = []
 	var horse: Array[Regiment] = []
 	var att_foot: Array[Regiment] = []
+	var att_ranged: Array[Regiment] = []
 	for r in b.regiments:
 		if r.team == attacker:
-			if not r.stats["ranged"] and not r.stats["mounted"]:
-				att_foot.append(r)
+			if not r.stats["mounted"]:
+				if r.stats["ranged"]:
+					att_ranged.append(r)
+				else:
+					att_foot.append(r)
 			continue
 		if r.stats["mounted"]:
 			horse.append(r)
@@ -151,6 +155,9 @@ func deploy(b: BattleSim) -> void:
 	ram_dropped = false
 	ladders.clear()
 	att_foot.sort_custom(func(a, c): return float(a.stats["hp"]) * (1.5 if a.stats["armored"] else 1.0) > float(c.stats["hp"]) * (1.5 if c.stats["armored"] else 1.0))
+	if att_foot.is_empty() and not att_ranged.is_empty():
+		att_ranged.sort_custom(func(a, c): return float(a.stats["hp"]) > float(c.stats["hp"]))
+		att_foot = att_ranged
 	if att_foot.size() >= 2:
 		ram_bearer = att_foot.pop_front()
 		ram_pos = ram_bearer.center
@@ -197,12 +204,14 @@ func role(r: Regiment) -> String:
 	if r != null and r == ram_bearer and not town.gate_open:
 		return "ram"
 	var l := ladder_of(r)
-	if not l.is_empty() and l["state"] in ["carried", "raising", "down"]:
+	if not l.is_empty() and l["state"] in ["carried", "raising", "down"] and not town.inside(r.center):
 		return "ladder"
 	return ""
 
 
 func ladder_of(r: Regiment) -> Dictionary:
+	if r == null:
+		return {}
 	for l in ladders:
 		if l["owner"] == r:
 			return l
@@ -377,8 +386,16 @@ func update_ladder(b: BattleSim, l: Dictionary, dt: float) -> bool:
 		"up":
 			return update_push(b, l, dt)
 		"down":
-			if not alive_reg(owner):
-				return false
+			if not alive_reg(owner) or town.inside(owner.center):
+				l["owner"] = null
+				owner = null
+				for r in b.regiments:
+					if r.team == attacker and alive_reg(r) and not r.stats["mounted"] and not r.stats["ranged"] and not town.inside(r.center) and role(r) == "":
+						l["owner"] = r
+						owner = r
+						break
+				if not alive_reg(owner):
+					return false
 			l["t"] = float(l["t"]) - dt
 			if float(l["t"]) <= 0.0 and owner.center.distance_to(town.ladder_foot(float(l["x"]))) < PLANT_DIST + 40.0:
 				l["state"] = "raising"

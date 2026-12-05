@@ -49,20 +49,30 @@ static func from_dict(v: Variant) -> Prisoners:
 		return p
 	for g in v:
 		if g is Dictionary and UnitTypes.STATS.has(str(g.get("type", ""))) and int(g.get("men", 0)) > 0:
-			p.add(str(g["type"]), int(g["men"]), clampi(int(g.get("rank", 0)), 0, 2),
-				clampi(int(g.get("faction", -1)), -1, CampaignState.FACTIONS.size() - 1))
+			var men := int(g["men"])
+			var ref := clampi(int(g.get("refused", 0)), 0, men)
+			if ref == 0 and bool(g.get("asked", false)):
+				ref = men
+			p.add(str(g["type"]), men, clampi(int(g.get("rank", 0)), 0, 2),
+				clampi(int(g.get("faction", -1)), -1, CampaignState.FACTIONS.size() - 1), ref)
 	return p
 
 
 ## Ajoute des prisonniers (regroupés par type, rang et faction).
-func add(type: String, men: int, rank: int, faction: int) -> void:
+func add(type: String, men: int, rank: int, faction: int, refused := 0) -> void:
 	if men <= 0:
 		return
+	var ref := clampi(refused, 0, men)
 	for g in list:
 		if str(g["type"]) == type and int(g["rank"]) == rank and int(g["faction"]) == faction:
 			g["men"] = int(g["men"]) + men
+			if ref > 0:
+				g["refused"] = mini(int(g["men"]), int(g.get("refused", 0)) + ref)
 			return
-	list.append({"type": type, "men": men, "rank": rank, "faction": faction})
+	var entry := {"type": type, "men": men, "rank": rank, "faction": faction}
+	if ref > 0:
+		entry["refused"] = ref
+	list.append(entry)
 
 
 ## « 12 piquiers aguerris (Baronnie) »
@@ -136,6 +146,8 @@ static func pass_day(state: CampaignState) -> void:
 			if state.rng.randf() < rate:
 				k += 1
 		g["men"] = men - k
+		if g.has("refused"):
+			g["refused"] = mini(int(g["refused"]), int(g["men"]))
 		gone += k
 	p.list = p.list.filter(func(g: Dictionary) -> bool: return int(g["men"]) > 0)
 	if gone > 0:
@@ -189,10 +201,14 @@ static func ransom_all(state: CampaignState) -> String:
 	return ""
 
 
-## Hommes d'un groupe prêts à servir.
+## Hommes d'un groupe prêts à servir (ceux qui ont déjà refusé ne sont plus sollicités).
 static func willing(state: CampaignState, g: Dictionary) -> int:
-	var men := int(g["men"])
-	return clampi(int(floor(men * Companions.enlist_share(state))), mini(men, 1), men)
+	if bool(g.get("asked", false)):
+		return 0
+	var avail := maxi(0, int(g["men"]) - int(g.get("refused", 0)))
+	if avail <= 0:
+		return 0
+	return clampi(int(floor(avail * Companions.enlist_share(state))), mini(avail, 1), avail)
 
 
 ## Places pour des hommes d'un type : régiments entamés, et un nouveau régiment si possible.
@@ -218,7 +234,10 @@ static func enlist(state: CampaignState, index: int) -> String:
 	var type := str(g["type"])
 	if Challenges.forbids_type(state.challenges, type):
 		return Challenges.NO_CAVALRY_REFUSAL
-	var n := mini(willing(state, g), room_for(state, type))
+	var w := willing(state, g)
+	if w <= 0:
+		return "Ces prisonniers refusent de servir."
+	var n := mini(w, room_for(state, type))
 	if n <= 0:
 		return "Plus de place dans la compagnie pour des %s." % CampaignState.type_name(type).to_lower()
 	var xp := float(CampaignState.RANK_XP[int(g["rank"])])
@@ -239,6 +258,8 @@ static func enlist(state: CampaignState, index: int) -> String:
 	g["men"] = int(g["men"]) - n
 	if int(g["men"]) <= 0:
 		state.prisoners.list.remove_at(index)
+	else:
+		g["refused"] = int(g["men"])
 	state.add_log("Jour %d : %s anciens prisonniers rejoignent la compagnie, la mine sombre." % [state.day, CampaignState.type_count(type, n)])
 	return ""
 

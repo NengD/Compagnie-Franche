@@ -90,14 +90,16 @@ func handle_mouse_button(mb: InputEventMouseButton) -> void:
 				return
 			if mb.pressed and trap_button_click(mb.position):
 				return # Bouton de piège du HUD de déploiement
-			if mb.pressed and trap_tool_active():
-				place_trap(wp)
-				return
 			if mb.pressed and minimap_click(mb.position):
 				minimap_dragging = true # Glisser sur la mini-carte : la vue suit
 				return
 			if not mb.pressed and minimap_dragging:
 				minimap_dragging = false
+				return
+			if mb.pressed and hud_blocks_click(mb.position):
+				return
+			if mb.pressed and trap_tool_active():
+				place_trap(wp)
 				return
 			if mb.pressed:
 				dragging = true
@@ -107,6 +109,8 @@ func handle_mouse_button(mb: InputEventMouseButton) -> void:
 				dragging = false
 				finish_selection(drag_start, wp, mb.shift_pressed)
 		MOUSE_BUTTON_RIGHT:
+			if mb.pressed and hud_blocks_click(mb.position):
+				return
 			if mb.pressed and trap_tool_active():
 				remove_trap(wp) # Retire le piège visé, sinon range l'outil
 				return
@@ -132,6 +136,20 @@ func handle_mouse_button(mb: InputEventMouseButton) -> void:
 				battle.camera.zoom_at(1.0 / 1.15)
 		MOUSE_BUTTON_MIDDLE:
 			panning = mb.pressed
+
+
+## Vrai si le clic tombe sur la barre du haut ou les cartes de régiments du HUD.
+func hud_blocks_click(screen_pos: Vector2) -> bool:
+	if battle.hud == null:
+		return false
+	var vs := battle.hud.get_viewport_rect().size
+	if screen_pos.y <= Hud.BAR_H:
+		return true
+	if battle.show_cards:
+		for r in Hud.card_rects(vs, battle.player_roster().size()):
+			if r.has_point(screen_pos):
+				return true
+	return false
 
 
 ## Clic sur la mini-carte (position dans la vue) : centre la caméra sur ce point du champ.
@@ -163,9 +181,31 @@ func toggle_cards() -> void:
 
 
 func handle_key(k: InputEventKey) -> void:
-	if k.keycode == KEY_A and k.ctrl_pressed:
+	if battle.report_panel != null and battle.report_panel.visible:
+		match GameOptions.event_keycode(k):
+			KEY_ENTER, KEY_KP_ENTER:
+				battle.continue_after_battle()
+			KEY_ESCAPE:
+				if battle.campaign == null:
+					battle.back_to_menu()
+		return
+	if k.keycode == KEY_A and k.ctrl_pressed and not k.alt_pressed:
 		for r in sim.player_regiments():
 			r.selected = true
+		if sim.captain != null:
+			sim.captain.selected = false
+		return
+	# Touches 1 à 9 (position physique, fonctionne en AZERTY) et pavé numérique
+	var idx: int = int(k.physical_keycode) - int(KEY_1)
+	if idx < 0 or idx >= 9:
+		idx = int(k.keycode) - int(KEY_KP_1)
+	if idx >= 0 and idx < 9 and not k.alt_pressed:
+		if k.ctrl_pressed:
+			store_group(idx)
+		else:
+			recall_digit(idx, k.shift_pressed)
+		return
+	if k.ctrl_pressed or k.alt_pressed:
 		return
 	# Touches reconfigurables (Options) : ramenées à leur touche par défaut
 	match GameOptions.remap_key(GameOptions.event_keycode(k)):
@@ -222,13 +262,6 @@ func handle_key(k: InputEventKey) -> void:
 			elif battle.campaign == null:
 				# Écran de fin d'escarmouche : retour au menu principal (en contrat : Entrée)
 				battle.back_to_menu()
-	# Touches 1 à 9 (position physique, fonctionne en AZERTY)
-	var idx: int = int(k.physical_keycode) - int(KEY_1)
-	if idx >= 0 and idx < 9:
-		if k.ctrl_pressed:
-			store_group(idx)
-		else:
-			recall_digit(idx, k.shift_pressed)
 
 
 ## Vrai si le clic droit a assez glissé (en pixels écran) pour tracer une ligne.
@@ -242,6 +275,8 @@ func finish_selection(a: Vector2, b: Vector2, add: bool) -> void:
 	if not add:
 		for r in sim.regiments:
 			r.selected = false
+		if sim.captain != null:
+			sim.captain.selected = false
 		if sim.captain != null:
 			sim.captain.selected = false
 	var rect := Rect2(a, Vector2.ZERO).expand(b)
@@ -319,6 +354,8 @@ func recall_digit(idx: int, add: bool) -> void:
 	if not add:
 		for r in sim.regiments:
 			r.selected = false
+		if sim.captain != null:
+			sim.captain.selected = false
 	for r in list:
 		r.selected = true
 	var now := Time.get_ticks_msec()
@@ -443,7 +480,7 @@ func request_retreat() -> void:
 		return
 	if Time.get_ticks_msec() - retreat_ask_ms > RETREAT_CONFIRM_MS:
 		retreat_ask_ms = Time.get_ticks_msec()
-		battle.add_message("Appuyez encore sur R pour sonner la retraite (défaite, mais pertes limitées).")
+		battle.add_message("Appuyez encore sur %s pour sonner la retraite (défaite, mais pertes limitées)." % GameOptions.key_label("retreat"))
 		return
 	battle.order_retreat()
 

@@ -181,6 +181,8 @@ func check_steps() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if menu_open():
+		return
 	step_clock += delta
 	check_steps()
 	if overlay != null:

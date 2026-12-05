@@ -35,7 +35,6 @@ const BATTLE_SCENE := "res://scenes/main.tscn"
 
 var state: CampaignState
 var font: Font
-var sprites := SpriteBank.new()
 var cam: Camera2D
 var land: Node2D ## Fond uni autour de la carte
 var terrain: Node2D ## Terrain peint par le shader (MapRender)
@@ -68,6 +67,7 @@ var town_open := false ## Panneau du lieu où la compagnie est entrée : le temp
 var contact: Party = null ## Rencontre en cours (choix à faire) : le temps est arrêté
 var hover_place := -1
 var hover_party: Party = null
+var tip_key: Array = [] ## Cache de l'infobulle : évite de relancer A* à chaque image
 var dragging := false
 var confirm_new := false ## Premier clic sur « Nouvelle campagne » : demande confirmation
 var auto_launch := true ## Lancer la scène de bataille (désactivé par les tests)
@@ -164,6 +164,7 @@ class MiniOverlay extends Control:
 func _ready() -> void:
 	GameOptions.ensure_loaded()
 	GameAudio.music("campaign")
+	RealmPanel.confirm_break = false
 	if CampaignState.current == null:
 		# Au lancement du jeu : reprend la campagne sauvegardée s'il y en a une
 		CampaignState.migrate_legacy()
@@ -379,17 +380,18 @@ func clock_text() -> String:
 # ---------------------------------------------------------------- Caméra et souris
 
 func pan_camera(delta: float) -> void:
-	if cam == null:
+	if cam == null or (panel != null and panel.visible):
 		return
 	var v := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		v.x -= 1
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		v.x += 1
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		v.y -= 1
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		v.y += 1
+	if not Input.is_key_pressed(KEY_CTRL):
+		if GameOptions.camera_pressed("cam_left") or Input.is_key_pressed(KEY_LEFT):
+			v.x -= 1
+		if GameOptions.camera_pressed("cam_right") or Input.is_key_pressed(KEY_RIGHT):
+			v.x += 1
+		if GameOptions.camera_pressed("cam_up") or Input.is_key_pressed(KEY_UP):
+			v.y -= 1
+		if GameOptions.camera_pressed("cam_down") or Input.is_key_pressed(KEY_DOWN):
+			v.y += 1
 	if DisplayServer.get_name() != "headless" and get_window().has_focus() and not dragging:
 		var m := get_viewport().get_mouse_position()
 		var area := map_area()
@@ -452,15 +454,20 @@ func update_hover() -> void:
 	hover_place = -1 if on_ui or hover_party != null else MapData.place_at(p)
 	if tip == null:
 		return
-	var lines: Array[String] = []
-	if hover_party != null:
-		lines = party_lines(hover_party)
-	elif hover_place >= 0:
-		lines = place_lines(hover_place)
-	tip.visible = not lines.is_empty()
+	if hover_party == null and hover_place < 0:
+		tip.visible = false
+		tip_key.clear()
+		return
+	var ow := state.overworld
+	var key := [hover_place, hover_party.id if hover_party != null else -1, ow.player.pos.round(), state.day, ow.inside, hover_party.men() if hover_party != null else 0]
+	if key != tip_key:
+		tip_key = key
+		var lines: Array[String] = party_lines(hover_party) if hover_party != null else place_lines(hover_place)
+		tip.visible = not lines.is_empty()
+		if tip.visible:
+			tip_label.text = "\n".join(lines)
+			tip.reset_size()
 	if tip.visible:
-		tip_label.text = "\n".join(lines)
-		tip.reset_size()
 		var m := (pad.cursor if pad != null and pad.active else get_viewport().get_mouse_position()) + Vector2(18, 12)
 		var vs := get_viewport_rect().size
 		tip.position = Vector2(minf(m.x, map_area().x - tip.size.x - 4), minf(m.y, vs.y - tip.size.y - 4))
@@ -480,7 +487,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var opts := state.overworld.options(state, contact)
 				if digit < opts.size() and bool(opts[digit].get("enabled", true)):
 					choose(str(opts[digit].get("id", "")))
-				return
+			return
 		if LifePanel.key(self, k): # F : marche forcée ; K : camper
 			return
 		match k.keycode:
@@ -606,6 +613,7 @@ func escape() -> void:
 ## Ouvre un onglet (ou le ferme s'il est déjà ouvert).
 func toggle_view(v: String) -> void:
 	view = "" if view == v else v
+	RealmPanel.confirm_break = false
 	GameAudio.ui("click")
 	refresh_ui()
 
@@ -621,6 +629,7 @@ func close_window() -> void:
 ## Le joueur ferme le panneau de la ville : la compagnie y reste, le temps reprend.
 func close_town() -> void:
 	town_open = false
+	RealmPanel.confirm_break = false
 	notice = "Le temps reprend. Cliquez sur la carte pour partir."
 	refresh_ui()
 
@@ -704,6 +713,8 @@ func do_accept(c: Dictionary) -> void:
 
 func do_skirmish() -> void:
 	state.pending = {}
+	state.save()
+	SkirmishSetup.pending = {}
 	get_tree().change_scene_to_file(BATTLE_SCENE)
 
 
@@ -718,14 +729,33 @@ func do_new_campaign() -> void:
 		refresh_ui()
 		return
 	confirm_new = false
+	RealmPanel.confirm_break = false
+	CampaignState.delete_save()
 	CampaignState.current = CampaignState.new_game(0, state.difficulty, state.lenient, true, state.challenges) # Mêmes réglages qu'avant
 	state = CampaignState.current
 	state.world.realtime = true
 	state.save()
+	view = ""
+	paused = false
+	ambushed = false
+	resuming = false
 	end_requested = false
 	contact = null
+	hover_party = null
+	hover_place = -1
+	trails.clear()
+	facing.clear()
+	tip_key.clear()
+	season = {}
+	if guide != null:
+		if guide.panel != null and is_instance_valid(guide.panel):
+			guide.panel.queue_free()
+		guide = null
+	guide = CampaignGuide.attach(self)
 	town_open = true
 	notice = "Nouvelle campagne."
+	refresh_speed_buttons()
+	update_light()
 	center_on(state.overworld.player.pos)
 	refresh_ui()
 
@@ -782,6 +812,7 @@ func build_ui() -> void:
 		b.tooltip_text = "Touche %s" % v[2]
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
+		b.set_meta("ui_audio_custom", true)
 		b.pressed.connect(toggle_view.bind(v[0]))
 		row.add_child(b)
 		view_buttons[v[0]] = b
@@ -956,11 +987,13 @@ func add_label(s: String, size := 13, col := Color(0.92, 0.88, 0.78)) -> Label:
 	return l
 
 
-func add_button(s: String, cb: Callable, enabled := true, parent: Control = null) -> Button:
+func add_button(s: String, cb: Callable, enabled := true, parent: Control = null, custom_audio := false) -> Button:
 	var b := Button.new()
 	b.text = s
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
+	if custom_audio:
+		b.set_meta("ui_audio_custom", true)
 	if parent == null:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # Panneau étroit : le texte passe à la ligne
 	b.pressed.connect(cb)
@@ -996,6 +1029,7 @@ func current_window() -> String:
 func refresh_ui() -> void:
 	if box == null:
 		return
+	tip_key.clear()
 	update_top()
 	if notice != "":
 		show_toast(notice)
@@ -1085,7 +1119,7 @@ func build_place() -> void:
 ## Onglet Menu : quitter, escarmouche, nouvelle campagne, aide.
 func build_menu() -> void:
 	window_title.text = "Menu"
-	add_button("Reprendre", toggle_view.bind("menu"))
+	add_button("Reprendre", toggle_view.bind("menu"), true, null, true)
 	add_button("Menu principal", back_to_menu)
 	add_button("Escarmouche libre (hors campagne)", do_skirmish)
 	if confirm_new:
@@ -1100,7 +1134,7 @@ func build_menu() -> void:
 	add_label("Clic gauche : marcher (sur une ville : y entrer ; sur un groupe : le poursuivre). Clic droit : halte.", 12, DIM_COL)
 	add_label("F : marche forcée (x2, épuisante) ; K : camper (repos, soins).", 12, DIM_COL)
 	add_label("Espace : pause ; 1, 2, 3 : vitesses. E : compagnie ; M : monde ; J : journal ; T : quêtes ; Échap : fermer ou menu.", 12, DIM_COL)
-	add_label("ZQSD, flèches, bord de l'écran ou clic molette : déplacer la vue ; molette : zoom ; C : recentrer.", 12, DIM_COL)
+	add_label("%s, flèches, bord de l'écran ou clic molette : déplacer la vue ; molette : zoom ; C : recentrer." % GameOptions.camera_keys_label(), 12, DIM_COL)
 	add_label("La route va plus vite ; forêts, collines, marais et hiver ralentissent. Chaque jour coûte la solde ; sans or, des hommes désertent. Les groupes cerclés de rouge vous attaquent s'ils vous rattrapent.", 11, HINT_COL)
 	add_label("Sauvegarde automatique chaque jour, à chaque arrivée, recrutement et bataille.", 11, HINT_COL)
 
@@ -1207,7 +1241,7 @@ func build_company(here: int, closed: String) -> void:
 		var missing := state.refill_missing(i)
 		if missing > 0 and type in recruits:
 			var cost := state.recruit_cost(type, missing)
-			add_button("Compléter : +%d, %d écus" % [missing, cost], do_refill.bind(i), state.gold >= cost and closed == "", row)
+			add_button("Compléter : +%d, %d écus" % [missing, cost], do_refill.bind(i), state.gold >= cost and closed == "", row, true)
 
 
 func build_recruits(here: int, closed: String) -> void:
@@ -1218,7 +1252,7 @@ func build_recruits(here: int, closed: String) -> void:
 		var men: int = UnitTypes.STATS[t]["count"]
 		var cost := state.recruit_cost(t, men)
 		var ok := state.gold >= cost and state.company.size() < CampaignState.MAX_REGIMENTS and closed == ""
-		add_button("%s : %d hommes, %d écus (solde %.0f / jour)" % [CampaignState.type_name(t), men, cost, men * float(CampaignState.WAGE[t])], do_recruit.bind(t), ok)
+		add_button("%s : %d hommes, %d écus (solde %.0f / jour)" % [CampaignState.type_name(t), men, cost, men * float(CampaignState.WAGE[t])], do_recruit.bind(t), ok, null, true)
 	if state.company.size() >= CampaignState.MAX_REGIMENTS:
 		add_label("La compagnie compte déjà %d régiments." % CampaignState.MAX_REGIMENTS, 12, Color(0.75, 0.72, 0.65))
 

@@ -443,16 +443,8 @@ static func from_dict(d: Dictionary) -> CampaignState:
 	for r in d.get("company", []):
 		if not r is Dictionary or not UnitTypes.STATS.has(str(r.get("type", ""))):
 			return null
-		var type := str(r["type"])
-		var men := clampi(int(r.get("men", 0)), 0, int(UnitTypes.STATS[type]["count"]))
-		if men > 0:
-			var entry := {"type": type, "men": men, "xp": clampf(float(r.get("xp", 0.0)), 0.0, XP_MAX)}
-			Traits.read_entry(entry, r) # Version 6 : traits et équipement
-			Prisoners.read_entry(entry, r) # Version 12 : rancœur des prisonniers enrôlés
-			Officers.read_entry(entry, r) # Version 14 : officier du régiment
-			for key in ["battles", "kills"]: # Statistiques du régiment (absentes avant sa première bataille)
-				if r.has(key):
-					entry[key] = maxi(0, int(r[key]))
+		var entry := regiment_from_dict(r)
+		if not entry.is_empty():
 			c.company.append(entry)
 	for k in d.get("contracts", []):
 		var contract := contract_from_dict(k)
@@ -497,14 +489,32 @@ static func from_dict(d: Dictionary) -> CampaignState:
 	# Avant la version 12 : dix jours de vivres, ni prisonniers ni compagnons
 	c.prisoners = Prisoners.from_dict(d.get("prisoners", []))
 	c.companions = Companions.from_dict(d.get("companions", []))
-	Officers.sanitize(c) # Officiers sans compagnon : relevés
 	c.chronicle = Chronicle.from_dict(d.get("chronicle", [])) # Version 13 et avant : chronique vide
 	c.supplies = Supplies.from_dict(d.get("supplies", {}), c)
 	c.realm_from_dict(d.get("realm", {})) # Domaine (bloc en fin de fichier)
+	Officers.sanitize(c) # Officiers sans compagnon ou en garnison : relevés
 	c.tutorial_step = int(d.get("tutorial", -1)) # Avant la version 16 : pas de tutoriel guidé
 	if c.ended == "":
 		c.keep_final_in_patron_town() # Sauvegarde d'avant le correctif : bataille décisive en ville ennemie
 	return c
+
+
+## Relit un régiment sauvegardé (compagnie ou garnison de fief). Renvoie {} si invalide ou vide.
+static func regiment_from_dict(r: Variant) -> Dictionary:
+	if not r is Dictionary or not UnitTypes.STATS.has(str(r.get("type", ""))):
+		return {}
+	var type := str(r["type"])
+	var men := clampi(int(r.get("men", 0)), 0, int(UnitTypes.STATS[type]["count"]))
+	if men <= 0:
+		return {}
+	var entry := {"type": type, "men": men, "xp": clampf(float(r.get("xp", 0.0)), 0.0, XP_MAX)}
+	Traits.read_entry(entry, r) # Version 6 : traits et équipement
+	Prisoners.read_entry(entry, r) # Version 12 : rancœur des prisonniers enrôlés
+	Officers.read_entry(entry, r) # Version 14 : officier du régiment
+	for key in ["battles", "kills"]: # Statistiques du régiment (absentes avant sa première bataille)
+		if r.has(key):
+			entry[key] = maxi(0, int(r[key]))
+	return entry
 
 
 ## Écrit la sauvegarde sans risque de la corrompre : fichier temporaire, l'ancienne version
@@ -540,6 +550,8 @@ func save() -> bool:
 			var e := DirAccess.rename_absolute(path, bak)
 			if e != OK:
 				push_warning("Copie de secours impossible : %s" % error_string(e))
+		else:
+			DirAccess.remove_absolute(path)
 	var err := DirAccess.rename_absolute(tmp, path)
 	if err != OK:
 		push_warning("Sauvegarde impossible : %s" % error_string(err))
@@ -1730,6 +1742,7 @@ func finish_battle(victory: bool, survivors: Array, kills: Array = [], retreat :
 			var loss := REP_RETREAT if retreat else REP_LOSS
 			change_reputation(f, loss)
 			rep_note = " Réputation : %s %+d." % [FACTIONS[f]["short"], loss]
+	out["killed"] = killed
 	rep_note += world.after_battle(self, victory) # Armée rencontrée : dispersée ou non
 	rep_note += overworld.after_battle(self, victory, out) # Groupe de la carte en temps réel
 	rep_note += apply_allies(victory, allies, out) # Groupes alliés : pertes, butin, réputation

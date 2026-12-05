@@ -182,7 +182,7 @@ func step(sim: BattleSim, dt: float) -> void:
 				"caltrops":
 					if r.stats["mounted"]:
 						s.momentum = minf(s.momentum, 0.2)
-						sim.damage(s, CALTROPS_DPS * dt, null)
+						sim.damage(s, CALTROPS_DPS * dt, null, true)
 					r.running = false
 					first_time(sim, t, r, "caltrops", "%s s'empêtrent dans les chausse-trapes." % sim.team_label(r))
 				"ditch":

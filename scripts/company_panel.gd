@@ -29,7 +29,7 @@ static func build_captain(map: Node, state: CampaignState) -> void:
 	al.mouse_filter = Control.MOUSE_FILTER_PASS
 	Portrait.beside(map.box, from, Portrait.of_captain(state)).dim = not cap.available(state.day)
 	var label := "Compétences du capitaine (%s)" % CampaignState.plural(cap.points, "point à dépenser", "points à dépenser") if cap.points > 0 else "Compétences du capitaine"
-	map.add_button(label, map.toggle_view.bind("captain"))
+	map.add_button(label, map.toggle_view.bind("captain"), true, null, true)
 	build_officers(map, state)
 
 
@@ -51,11 +51,13 @@ static func build_officers(map: Node, state: CampaignState) -> void:
 		for i in state.company.size():
 			if i == reg:
 				continue
-			var b: Button = map.add_button("→ %d" % (i + 1), CompanyPanel.name_officer.bind(map, kind, i), true, row)
+			var b: Button = map.add_button("→ %d" % (i + 1), CompanyPanel.name_officer.bind(map, kind, i), true, row, true)
+			var cur_off := Officers.of(state.company[i])
+			var cur_name := str(state.companions.get_kind(cur_off).get("name", "?")) if cur_off != "" else ""
 			b.tooltip_text = "Nommer %s à la tête des %s (%d)%s" % [m["name"], CampaignState.type_name(str(state.company[i]["type"])).to_lower(), i + 1,
-				" (remplace %s)" % state.companions.get_kind(Officers.of(state.company[i]))["name"] if Officers.of(state.company[i]) != "" else ""]
+				" (remplace %s)" % cur_name if cur_off != "" else ""]
 		if reg >= 0:
-			map.add_button("Relever", CompanyPanel.remove_officer.bind(map, reg), true, row)
+			map.add_button("Relever", CompanyPanel.remove_officer.bind(map, reg), true, row, true)
 		map.box.add_child(row)
 
 
@@ -92,10 +94,10 @@ static func build_tree(map: Node) -> void:
 				reqs.append(str(Captain.SKILLS[q]["name"]))
 			col.add_child(tree_label("Coût %s%s" % [CampaignState.plural(int(info["cost"]), "point", "points"), " · requiert " + ", ".join(reqs) if not reqs.is_empty() else ""], 11, Color(0.6, 0.58, 0.52)))
 			var why := cap.refusal(k)
-			var b: Button = map.add_button("Apprendre" if not owned else "Acquis", CompanyPanel.learn.bind(map, k), why == "", col)
+			var b: Button = map.add_button("Apprendre" if not owned else "Acquis", CompanyPanel.learn.bind(map, k), why == "", col, true)
 			b.tooltip_text = why if why != "" else Tooltips.skill_text(cap, k)
 			b.set_meta("skill", k)
-	map.add_button("Retour à la compagnie", map.toggle_view.bind("company"))
+	map.add_button("Retour à la compagnie", map.toggle_view.bind("company"), true, null, true)
 
 
 static func tree_label(s: String, size: int, col: Color) -> Label:
@@ -141,7 +143,7 @@ static func build_equipment(map: Node, state: CampaignState) -> void:
 			var price := Equipment.cost(state, i, next)
 			var why := Equipment.refusal(state, i, next)
 			var label := "%s %s : %d écus" % [str(Equipment.SLOT_NAMES[slot]).capitalize(), ROMAN[int(item["tier"])], price]
-			var b: Button = map.add_button(label, CompanyPanel.buy.bind(map, i, next), why == "" and state.gold >= price and closed == "", row)
+			var b: Button = map.add_button(label, CompanyPanel.buy.bind(map, i, next), why == "" and state.gold >= price and closed == "", row, true)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.tooltip_text = Tooltips.gear_text(entry, next) + (("
 " + why) if why != "" else "")

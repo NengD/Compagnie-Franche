@@ -646,6 +646,8 @@ func clashes(c: CampaignState) -> void:
 			win.force -= int(lose.force * 0.5 * ratio + win.force * 0.05)
 			aftermath.append({"pos": lose.pos, "faction": lose.faction, "men": lose.force - int(lose.force * 0.25)})
 			lose.force = int(lose.force * 0.25)
+			win.sync_troops()
+			lose.sync_troops()
 			post(c, "bataille près de %s : %s met en déroute %s." % [town_name(nearest_town(win.pos)), win.display_name(), lose.display_name()])
 			send_home(lose)
 
@@ -809,7 +811,7 @@ func after_battle(c: CampaignState, victory: bool) -> String:
 ## rentre chez lui. Assaut d'une ville de la carte (« target ») : elle passe au patron du contrat,
 ## s'il est toujours en guerre avec son maître. Une défaite ne change rien : le siège continue.
 func after_siege(c: CampaignState, victory: bool) -> String:
-	if not victory:
+	if not victory or c.pending.has("fief"):
 		return ""
 	var town := int(c.pending["town"])
 	if str(c.pending["siege"]) == "defense":

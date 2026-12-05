@@ -76,6 +76,11 @@ static func standing(sim: BattleSim) -> Array[bool]:
 ## Hommes de team debout (pas en fuite) à moins de radius de center.
 static func men_in(sim: BattleSim, team: int, center: Vector2, radius: float) -> int:
 	var n := 0
+	if not sim.grid.is_empty():
+		for s in sim.soldiers_near(center, radius):
+			if s.regiment.team == team and not s.regiment.routing:
+				n += 1
+		return n
 	var r2 := radius * radius
 	for s in sim.soldiers:
 		if s.alive and s.regiment.team == team and not s.regiment.routing and s.pos.distance_squared_to(center) <= r2:

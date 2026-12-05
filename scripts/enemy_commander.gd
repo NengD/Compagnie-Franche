@@ -266,8 +266,8 @@ func draw(ci: CanvasItem, flag: Color) -> void:
 		return
 	if dead:
 		return
-	if guard != null and guard.hidden:
-		return # Embusqué avec sa garde
+	if guard != null and (guard.hidden or guard.fogged):
+		return # Embusqué ou perdu dans le brouillard avec sa garde
 	var p := pos.round()
 	var body := Color(1, 1, 1) if flash > 0.0 else Color(0.18, 0.1, 0.1)
 	ci.draw_rect(Rect2(p.x - 7, p.y + 3, 14, 2), Color(0, 0, 0, 0.3)) # Ombre
